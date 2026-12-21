@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Process tree
         run: |
-          echo "runner: $RUNNER_NAME"
+          echo "runner: $RUNNER_NAME, host: $(hostname)"
           ps -eo pid,ppid,etimes,args | grep -E 'Runner\.(Listener|Worker)' | grep -v grep
       - id: out
         run: echo "value=relayed" >> "$GITHUB_OUTPUT"
@@ -81,3 +81,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: x=$(head -c 8G /dev/zero | tr '\0' a)
+
+  # Kill tests for executor pods: the operator deletes this job's executor pod.
+  executor-deleted:
+    runs-on: homelab
+    timeout-minutes: 15
+    steps:
+      - run: |
+          echo "executor $(hostname): waiting to be deleted"
+          sleep 600
+
+  # Kill tests for executor pods: the operator blocks this executor's network.
+  network-split:
+    runs-on: homelab
+    timeout-minutes: 15
+    steps:
+      - run: |
+          echo "executor $(hostname): waiting for a network split"
+          sleep 600
