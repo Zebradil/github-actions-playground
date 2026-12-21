@@ -48,21 +48,31 @@ jobs:
           echo "waiting to be cancelled"
           sleep 600
 
-  # job-meter check: a 1 GiB plateau, read in the pod every second for comparison
-  # with the sidecar's record.
+  # job-meter check: a 1 GiB plateau with a sub-second burst while bash copies
+  # the string. The reference reads the cgroup in a busy loop of shell
+  # builtins, without forks, for comparison with the sidecar's record.
   meter:
     runs-on: homelab
     steps:
       - run: |
           cg=/sys/fs/cgroup
-          ws() { echo $(($(cat $cg/memory.current) - $(awk '$1 == "inactive_file" {print $2}' $cg/memory.stat))); }
-          (max=0; while sleep 1; do w=$(ws); ((w > max)) && max=$w; echo "$max" >/tmp/wsmax; done) &
+          (
+            max=0 n=0
+            while :; do
+              read -r cur <$cg/memory.current
+              while read -r k v; do [[ $k == inactive_file ]] && break; done <$cg/memory.stat
+              ((n++, cur - v > max)) && { max=$((cur - v)); echo "$max $n" >/tmp/wsmax; }
+            done
+          ) &
+          ref=$!
           x=$(head -c 1000M /dev/zero | tr '\0' a)
           echo "held ${#x} bytes"
           sleep 5
           unset x
           sleep 2
-          echo "in-pod working-set max: $(cat /tmp/wsmax)"
+          kill $ref
+          read -r max n </tmp/wsmax
+          echo "in-pod working-set max: $max (reading $n)"
           echo "memory.peak: $(cat $cg/memory.peak) memory.max: $(cat $cg/memory.max)"
 
   # job-meter check: the runner container is OOM-killed at its limit.
