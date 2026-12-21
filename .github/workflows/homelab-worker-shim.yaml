@@ -1,0 +1,49 @@
+name: homelab worker shim
+
+# Spike of a Runner.Worker shim on the homelab-github-actions-playground scale
+# set. The branch carries only this workflow, so a push runs nothing else.
+
+on:
+  push:
+    branches:
+      - wt/*-worker-shim
+
+jobs:
+  relay:
+    runs-on: homelab
+    outputs:
+      value: ${{ steps.out.outputs.value }}
+    steps:
+      - name: Process tree
+        run: |
+          echo "runner: $RUNNER_NAME"
+          ps -eo pid,ppid,etimes,args | grep -E 'Runner\.(Listener|Worker)' | grep -v grep
+      - id: out
+        run: echo "value=relayed" >> "$GITHUB_OUTPUT"
+      - name: Masked secret and output
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "token length ${#TOKEN}"
+          echo "masked: $TOKEN"
+          echo "output: ${{ steps.out.outputs.value }}"
+
+  needs-output:
+    needs: relay
+    runs-on: homelab
+    steps:
+      - run: test "${{ needs.relay.outputs.value }}" = relayed
+
+  fail:
+    runs-on: homelab
+    steps:
+      - run: exit 3
+
+  cancel:
+    needs: needs-output
+    runs-on: homelab
+    timeout-minutes: 15
+    steps:
+      - run: |
+          echo "waiting to be cancelled"
+          sleep 600
