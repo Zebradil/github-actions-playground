@@ -47,3 +47,27 @@ jobs:
       - run: |
           echo "waiting to be cancelled"
           sleep 600
+
+  # job-meter check: a 1 GiB plateau, read in the pod every second for comparison
+  # with the sidecar's record.
+  meter:
+    runs-on: homelab
+    steps:
+      - run: |
+          cg=/sys/fs/cgroup
+          ws() { echo $(($(cat $cg/memory.current) - $(awk '$1 == "inactive_file" {print $2}' $cg/memory.stat))); }
+          (max=0; while sleep 1; do w=$(ws); ((w > max)) && max=$w; echo "$max" >/tmp/wsmax; done) &
+          x=$(head -c 1000M /dev/zero | tr '\0' a)
+          echo "held ${#x} bytes"
+          sleep 5
+          unset x
+          sleep 2
+          echo "in-pod working-set max: $(cat /tmp/wsmax)"
+          echo "memory.peak: $(cat $cg/memory.peak) memory.max: $(cat $cg/memory.max)"
+
+  # job-meter check: the runner container is OOM-killed at its limit.
+  oom:
+    runs-on: homelab
+    timeout-minutes: 15
+    steps:
+      - run: x=$(head -c 8G /dev/zero | tr '\0' a)
