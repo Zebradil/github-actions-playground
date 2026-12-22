@@ -1,0 +1,8 @@
+name: relay outer
+
+on:
+  workflow_call:
+
+jobs:
+  outer:
+    uses: ./.github/workflows/relay-inner.yaml

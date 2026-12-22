@@ -1,0 +1,10 @@
+name: relay inner
+
+on:
+  workflow_call:
+
+jobs:
+  inner:
+    runs-on: homelab
+    steps:
+      - run: echo "workflow_ref ${{ github.workflow_ref }}"

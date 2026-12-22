@@ -1,12 +1,14 @@
-name: homelab worker shim
+name: homelab worker relay
 
-# Spike of a Runner.Worker shim on the homelab-github-actions-playground scale
-# set. The branch carries only this workflow, so a push runs nothing else.
+# Tests of the worker relay on the homelab-github-actions-playground scale set.
+# The branch carries only these workflows, so a push runs nothing else. Jobs that
+# need an operator (cancel, OOM, deleted executor, network split) run only when
+# the head commit message names them in brackets, for example "[oom]".
 
 on:
   push:
     branches:
-      - wt/*-worker-shim
+      - wt/*-worker-relay
 
 jobs:
   relay:
@@ -40,6 +42,7 @@ jobs:
       - run: exit 3
 
   cancel:
+    if: contains(github.event.head_commit.message, '[cancel]')
     needs: needs-output
     runs-on: homelab
     timeout-minutes: 15
@@ -77,13 +80,15 @@ jobs:
 
   # job-meter check: the runner container is OOM-killed at its limit.
   oom:
+    if: contains(github.event.head_commit.message, '[oom]')
     runs-on: homelab
     timeout-minutes: 15
     steps:
       - run: x=$(head -c 8G /dev/zero | tr '\0' a)
 
-  # Kill tests for executor pods: the operator deletes this job's executor pod.
+  # The operator deletes this job's executor pod.
   executor-deleted:
+    if: contains(github.event.head_commit.message, '[executor-deleted]')
     runs-on: homelab
     timeout-minutes: 15
     steps:
@@ -91,11 +96,54 @@ jobs:
           echo "executor $(hostname): waiting to be deleted"
           sleep 600
 
-  # Kill tests for executor pods: the operator blocks this executor's network.
+  # The operator blocks this executor's network with iptables DROP rules.
   network-split:
+    if: contains(github.event.head_commit.message, '[network-split]')
     runs-on: homelab
     timeout-minutes: 15
     steps:
       - run: |
           echo "executor $(hostname): waiting for a network split"
           sleep 600
+
+  # Job keys: the relay reads the key from the job message, runner-sizer from
+  # ARC's EphemeralRunner status. Both must agree for these display-name shapes.
+  keys-matrix:
+    runs-on: homelab
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+        level: [1]
+        include:
+          - arch: amd64
+            level: 1
+            extra: yes
+    steps:
+      - run: echo "${{ matrix.arch }} ${{ matrix.level }} ${{ matrix.extra }}"
+
+  keys-named-matrix:
+    name: named ${{ matrix.n }}
+    runs-on: homelab
+    strategy:
+      matrix:
+        n: [a, b]
+    steps:
+      - run: echo "${{ matrix.n }}"
+
+  keys-parens:
+    name: build (static)
+    runs-on: homelab
+    steps:
+      - run: "true"
+
+  keys-local:
+    uses: ./.github/workflows/relay-inner.yaml
+
+  keys-nested:
+    uses: ./.github/workflows/relay-outer.yaml
+
+  keys-matrix-call:
+    strategy:
+      matrix:
+        v: [x]
+    uses: ./.github/workflows/relay-inner.yaml
