@@ -1,0 +1,49 @@
+# Soak test of brigada (https://github.com/Zebradil/brigada). A red run means that brigada, not the test, needs a look.
+name: brigada-soak
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    outputs:
+      value: ${{ steps.out.outputs.value }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: out
+        run: echo "value=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+
+  matrix:
+    needs: first
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - run: test "${{ needs.first.outputs.value }}" = "$GITHUB_RUN_ID"
+      - run: sleep 20
+
+  chain-1:
+    needs: matrix
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    outputs:
+      value: ${{ steps.out.outputs.value }}
+    steps:
+      - id: out
+        run: echo "value=chained" >> "$GITHUB_OUTPUT"
+
+  chain-2:
+    needs: chain-1
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    steps:
+      - run: test "${{ needs.chain-1.outputs.value }}" = chained
