@@ -1,0 +1,46 @@
+# Posture check, not an exploit. A JavaScript action receives its inputs, including secrets,
+# as environment variables of its Node process. This reports whether a step can read another
+# same-user process's environment. To avoid touching any secret, it starts a decoy process
+# with a NON-secret marker and checks only whether that marker is readable.
+name: check-4-process-env
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [homelab, ubuntu-latest, ubuntu-slim]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
+    steps:
+      - name: Start a decoy same-user process with a non-secret marker
+        shell: bash
+        run: |
+          nohup env DECOY_MARKER=not-a-secret sleep 30 >/dev/null 2>&1 &
+          echo "decoy pid $!"
+      - name: Can a step read another same-user process's environment?
+        shell: bash
+        run: |
+          set +e
+          echo "runner=$RUNNER_LABEL ptrace_scope=$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo n/a)"
+          open=no
+          for d in /proc/[0-9]*; do
+            IFS= read -r comm < "$d/comm" 2>/dev/null || continue
+            [ "$comm" = sleep ] || continue
+            if tr '\0' '\n' < "$d/environ" 2>/dev/null | grep -qx 'DECOY_MARKER=not-a-secret'; then
+              open=yes
+              echo "read the environment of $d"
+            fi
+          done
+          if [ "$open" = yes ]; then
+            v="OPEN - a step can read other same-user processes' environment, where JS-action inputs incl. secrets live"
+          else
+            v="CLOSED - could not read another process's environment"
+          fi
+          echo "CHANNEL: $v"
+          echo "- **$RUNNER_LABEL** / process-env: $v" >> "$GITHUB_STEP_SUMMARY"

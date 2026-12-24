@@ -1,0 +1,37 @@
+# Posture check, not an exploit. Reports whether the controls that would let a job step dump
+# another process's memory are in place: passwordless sudo, the kernel's ptrace_scope, and the
+# presence of gdb/gcore. It does NOT attach to or read any process memory.
+name: check-2-process-memory
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [homelab, ubuntu-latest, ubuntu-slim]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
+    steps:
+      - name: Could a step dump another process's memory on this runner?
+        shell: bash
+        run: |
+          set +e
+          echo "runner=$RUNNER_LABEL"
+          sudo=no
+          sudo -n true 2>/dev/null && sudo=yes
+          scope=$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo "n/a")
+          tools=""
+          for t in gcore gdb; do command -v "$t" >/dev/null 2>&1 && tools="$tools $t"; done
+          echo "passwordless_sudo=$sudo ptrace_scope=$scope tools=[${tools# }]"
+          if [ "$sudo" = yes ] || [ "$scope" = 0 ]; then
+            v="OPEN - cross-process memory access is possible (root available, or ptrace unrestricted)"
+          else
+            v="CLOSED - no passwordless sudo and ptrace_scope=$scope block a step from other processes' memory"
+          fi
+          echo "CHANNEL: $v"
+          echo "- **$RUNNER_LABEL** / process-memory: $v" >> "$GITHUB_STEP_SUMMARY"
