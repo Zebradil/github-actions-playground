@@ -25,7 +25,7 @@ jobs:
           toolchain: stable
       - uses: actions/checkout@v1
       - name: Cache target directory
-        uses: actions/cache@v1
+        uses: actions/cache@f5ce41475b483ad7581884324a6eca9f48f8dcc7 # v1.2.1
         with:
           path: target
           key: ${{ runner.OS }}-target-${{ github.ref }}-${{ github.sha }}
