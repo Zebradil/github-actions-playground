@@ -11,22 +11,22 @@ jobs:
         os: [ubuntu-latest, macOS-latest]
     steps:
       - run: mkdir foo && echo "${{ matrix.os }}" > foo/bar.txt
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: named-artifact
           path: foo/bar.txt
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           path: foo/bar.txt
   download:
     needs: upload
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: named-artifact
       - run: find
       - run: find -exec cat {} \;
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
       - run: find
       - run: find -exec cat {} \;
